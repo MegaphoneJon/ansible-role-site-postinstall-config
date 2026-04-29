@@ -1,4 +1,8 @@
 # All miscellaneous tasks that must happen post-install.
+- name: Fix the authx header cred options
+  command: "cv --cwd={{ webroot }} api4 Setting.set +v authx_header_cred="
+  when: civicrm == 'Yes'
+
 - name: Ensure drush dir exists
   file: 
     path: "{{ gitroot }}/drush"
@@ -14,6 +18,7 @@
     owner: "{{ run_as_user }}"
     group: "{{ run_as_user }}"
   when: cms == 'Drupal8'
+  tags: drush.yml
 
 - block:
   - name: Set a drushrc.php
