@@ -14,6 +14,7 @@
     owner: "{{ run_as_user }}"
     group: "{{ run_as_user }}"
   when: cms == 'Drupal8'    
+  tags: drush.yml
 
 - name: Set a drush.yml
   template: 
