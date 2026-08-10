@@ -3,6 +3,10 @@
   command: "cv --cwd={{ webroot }} api4 Setting.set +v authx_header_cred="
   when: civicrm == 'Yes'
 
+#- name: Set up crontab extension on Job.cleanup
+#  command: "cv api4 Job.update +w api_action=cleanup +w api_entity=Job +v crontab_apply=1 +v 'crontab_frequency=10 * * * *' +v crontab_offset=5 +v crontab_time_from=013000 +v crontab_time_to=003000"
+#  when: civicrm == 'Yes'
+
 - name: Ensure drush dir exists
   file: 
     path: "{{ gitroot }}/drush"
