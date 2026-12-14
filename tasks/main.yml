@@ -2,6 +2,8 @@
 - name: Fix the authx header cred options
   command: "cv --cwd={{ webroot }} api4 Setting.set +v authx_header_cred="
   when: civicrm == 'Yes'
+  # This loads CiviCRM, so never as root.
+  become_user: "{{ run_as_user }}"
 
 #- name: Set up crontab extension on Job.cleanup
 #  command: "cv api4 Job.update +w api_action=cleanup +w api_entity=Job +v crontab_apply=1 +v 'crontab_frequency=10 * * * *' +v crontab_offset=5 +v crontab_time_from=013000 +v crontab_time_to=003000"
@@ -11,7 +13,7 @@
   file: 
     path: "{{ gitroot }}/drush"
     state: directory
-    owner: "{{ run_as_user }}"
+    owner: "{{ deploy_user }}"
     group: "{{ run_as_user }}"
   when: cms == 'Drupal8'    
   tags: drush.yml
@@ -20,7 +22,7 @@
   template: 
     src: templates/drush.yml.j2
     dest: "{{ gitroot }}/drush/drush.yml"
-    owner: "{{ run_as_user }}"
+    owner: "{{ deploy_user }}"
     group: "{{ run_as_user }}"
   when: cms == 'Drupal8'
   tags: drush.yml
@@ -30,7 +32,7 @@
     template:
       src: templates/drushrc.j2
       dest: "{{ webroot }}/sites/default/drushrc.php"
-      owner: "{{ run_as_user }}"
+      owner: "{{ deploy_user }}"
       group: "{{ run_as_user }}"
     become_user: root
     tags: drushrc.php
@@ -43,27 +45,28 @@
     command: "drush8 --root={{ webroot }} vset error_level 0"
     become_user: "{{ run_as_user }}"
 
-  - name: Enable role_watchdog
-    command: "drush8 --root={{ webroot }} en -y role_watchdog"
+  # "drush8 en -y" also downloads a missing module, which writes code.
+  # So download as the deploy user from /tmp with no --root, where drush
+  # has no site to load, then enable as PHP. Only newly downloaded modules
+  # are enabled, as before (the old tasks were guarded by "creates").
+  - name: Download standard modules
+    command: "drush8 dl {{ item }} --default-major=7 --destination={{ webroot }}/sites/all/modules -y"
     args:
-      creates: "{{ webroot }}/sites/all/modules/role_watchdog"
-    become_user: "{{ run_as_user }}"
+      chdir: /tmp
+      creates: "{{ webroot }}/sites/all/modules/{{ item }}"
+    loop:
+      - role_watchdog
+      - clear_password_field
+      - hide_php_fatal_error
+      - remove_generator
+    register: _pic_downloaded
+    become_user: "{{ deploy_user }}"
 
-  - name: Enable clear_password_field
-    command: "drush8 --root={{ webroot }} en -y clear_password_field"
-    args:
-      creates: "{{ webroot }}/sites/all/modules/clear_password_field"
-    become_user: "{{ run_as_user }}"
-
-  - name: Enable hide_php_fatal_error 
-    command: "drush8 --root={{ webroot }} en -y hide_php_fatal_error"
-    args:
-      creates: "{{ webroot }}/sites/all/modules/hide_php_fatal_error"
-    become_user: "{{ run_as_user }}"
-
-  - name: Enable remove_generator 
-    command: "drush8 --root={{ webroot }} en -y remove_generator"
-    args:
-      creates: "{{ webroot }}/sites/all/modules/remove_generator"
+  - name: Enable newly downloaded standard modules
+    command: "drush8 --root={{ webroot }} en -y {{ item.item }}"
+    loop: "{{ _pic_downloaded.results }}"
+    loop_control:
+      label: "{{ item.item }}"
+    when: item is changed
     become_user: "{{ run_as_user }}"
   when: cms == 'Drupal'
